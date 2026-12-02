@@ -867,6 +867,22 @@ def restaurant_copy(r):
     return about, faqs
 
 
+def index_points(r):
+    """How much unique, useful content a restaurant page has. Pages below the configured minimum are kept for
+    visitors but marked noindex and left out of the sitemap, so Google only sees pages worth indexing."""
+    p = 0
+    n = len(r.get("photos") or [])
+    p += 2 if n >= 4 else (1 if n >= 2 else 0)
+    p += 1 if n >= 8 else 0
+    p += 2 if r.get("review_list") else 0
+    p += 1 if r.get("hours") else 0
+    p += 1 if r.get("menu_url") else 0
+    p += 1 if (r.get("phone") or r.get("website")) else 0
+    p += 1 if (r.get("reviews") or 0) >= 10 else 0
+    p += 1 if (r.get("cuisine_short") or r.get("cuisine_type")) else 0
+    return p
+
+
 def render_restaurant(site, r, report):
     area = r["area_node"]
     city, state = area.parent, area.parent.parent
@@ -921,7 +937,10 @@ def render_restaurant(site, r, report):
     if r["website"]:
         ld["sameAs"] = [r["website"]]
     schema.append(ld)
-    site.write(r["path"], "restaurant.html", indexable=True, lastmod=r["scraped_at"][:10], title=title,
+    keep = index_points(r) >= site.cfg.get("min_index_points", 6)
+    if not keep:
+        report.setdefault("thin_restaurants", []).append(r["path"])
+    site.write(r["path"], "restaurant.html", indexable=keep, lastmod=r["scraped_at"][:10], title=title,
                description=desc, schema=schema, crumbs=crumbs, r=r, area=area, city=city, state=state,
                related_area=related_area, same_cuisine=same_cuisine, og_type="place", body_class="has-mbar",
                og_image=absolute(site, thumb(r["photos"][0], 1200, 630)) if r["photos"] else "")
@@ -1154,7 +1173,7 @@ def main():
 
     cfg = load_config()
     report = {"skipped_incomplete": [], "duplicates_dropped": 0, "skipped_junk_name": 0, "name_variants": set(),
-              "pages_without_content": [], "short_content": [], "thin_areas": [], "long_titles": [],
+              "pages_without_content": [], "short_content": [], "thin_areas": [], "thin_restaurants": [], "long_titles": [],
               "unmatched_content": []}
 
     df = data_sources.read_listings(args.db)
@@ -1280,6 +1299,7 @@ def main():
     for key, label in (("skipped_incomplete", "rows skipped (missing name/place/location)"),
                        ("name_variants", "place-name spellings merged"),
                        ("thin_areas", "areas below minimum (noindex)"),
+                       ("thin_restaurants", "restaurant pages with too little unique content (noindex, not in sitemap)"),
                        ("short_content", "content under 600 words"),
                        ("long_titles", "meta titles over 65 chars"),
                        ("unmatched_content", "content rows that match no page path")):
