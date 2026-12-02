@@ -41,8 +41,8 @@ p,li,dd,blockquote{overflow-wrap:anywhere}
 .menu summary::after{content:"";width:.4rem;height:.4rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:0 0 .2rem .55rem}
 .menu{position:relative}
 .menu-panel{position:absolute;right:0;top:calc(100% + .6rem);width:min(46rem,calc(100vw - 2rem));max-height:75vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-lg);padding:1.5rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:1.25rem 1.75rem}
-.menu-col h4{font:700 1rem/1.2 var(--display);margin-bottom:.5rem}
-.menu-col h4 a{text-decoration:none}.menu-col h4 a:hover{text-decoration:underline}
+.menu-col .menu-h{font:700 1rem/1.2 var(--display);margin:0 0 .5rem}
+.menu-col .menu-h a{text-decoration:none}.menu-col .menu-h a:hover{text-decoration:underline}
 .menu-col ul{list-style:none;margin:0;padding:0}
 .menu-col li a{display:block;padding:.25rem 0;text-decoration:none;color:var(--muted);font-size:.95rem}
 .menu-col li a:hover{color:var(--ink)}
@@ -268,7 +268,7 @@ dialog#lightbox[open]{display:flex;align-items:center;justify-content:center}
 .foot-grid{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:2rem}
 .foot-brand{font:700 1.4rem var(--display);letter-spacing:-.03em;margin:0 0 .8rem;color:#fff}
 .foot-text{margin:0;color:#9aa0ac;font-size:.95rem;max-width:22rem}
-.foot h4{font:700 1rem var(--display);color:#fff;margin-bottom:.9rem}
+.foot .foot-h{font:700 1rem var(--display);color:#fff;margin:0 0 .9rem}
 .foot ul{list-style:none;margin:0;padding:0}.foot li{margin:0 0 .55rem;font-size:.95rem}
 .foot-base{margin-top:2.5rem;padding-top:1.25rem;border-top:1px solid #23262c}.foot-base p{margin:0;color:#8b919d;font-size:.85rem}
 
@@ -318,3 +318,12 @@ dialog#lightbox[open]{display:flex;align-items:center;justify-content:center}
 .more-photos{margin-top:.6rem}.more-photos summary{cursor:pointer;font:600 .95rem var(--sans);padding:.5rem 0}.gallery-more{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;margin-top:.5rem}.gallery-more figure{margin:0;border-radius:.9rem;overflow:hidden;background:#14161a;aspect-ratio:4/3}.gallery-more .g-btn{display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in}.gallery-more img{width:100%;height:100%;object-fit:cover;display:block}@media(max-width:700px){.gallery-more{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .gallery.n8{grid-auto-rows:minmax(6.5rem,15vw)}.gallery.n8 figure:first-child{grid-column:span 2;grid-row:span 2}.gallery.n8 figure:nth-child(8){grid-column:span 2}
+
+.tips .tip-list{list-style:none;padding:0;margin:0 0 1rem;display:grid;gap:.75rem}
+.tips .tip-list li{background:#fff;border:1px solid #e3e6ea;border-radius:.9rem;padding:.9rem 1.1rem}
+.tips .tip-list p{margin:0 0 .25rem}
+.tip-form summary{cursor:pointer;font-weight:700;padding:.5rem 0}
+.tip-form .cform{margin-top:.75rem;max-width:34rem}
+.prov{margin-top:1rem}
+
+.steps .step-h{font-size:1.1rem;margin:0 0 .35rem}
