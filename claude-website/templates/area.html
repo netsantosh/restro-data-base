@@ -34,6 +34,7 @@
   </section>
   {% endif %}
 
+  <h2 class="vh">Restaurants in {{ node.name }}</h2>
   <div class="grid" id="grid">
   {% for r in restaurants %}{{ m.card(r) }}{% endfor %}
   </div>

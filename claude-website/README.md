@@ -156,3 +156,11 @@ The brand name lives in `config.json` (`site_name`). Contact email is NOT stored
 4. GitHub repo, Settings, Secrets and variables, Actions, Variables: add `CONTACT_API` = that URL. Re-run the site workflow.
 
 **Live domain (restroze.com):** the site is served by the WordPress plugin on Hostinger (see `wordpress-plugin/README.md`). Set the repo variable `SITE_URL=https://restroze.com`, then run the **photos** and **hosting-site** workflows and upload the new zip in the plugin. The old GitHub Pages copy should be unpublished to avoid duplicate content.
+
+## Diner tips (moderated user content)
+
+Restaurant pages have a "Share a tip" form that posts to the same Apps Script web app as the contact form.
+After pasting the new `apps_script/contact_form/Code.gs`, choose Deploy > Manage deployments > Edit > New version and approve
+the new permission (Google Sheets). The first tip creates a Google Sheet called "Restroze diner tips" in your Drive.
+Set a row's `status` to `Approved` to publish it on the next site build; `Pending` and `Rejected` rows are never published.
+The build reads approved tips (no email addresses) from `<contact_api>?action=tips`.
