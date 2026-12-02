@@ -867,6 +867,31 @@ def restaurant_copy(r):
     return about, faqs
 
 
+def load_tips(cfg):
+    """Approved diner tips, {place_id: [ {name, text, date} ]}. They are moderated in the tips sheet (status Approved)
+    and served by the Apps Script web app (?action=tips). Missing or unreachable means no tips, never a failed build."""
+    raw = None
+    local = os.environ.get("TIPS_JSON", "").strip()
+    try:
+        if local and Path(local).exists():
+            raw = json.loads(Path(local).read_text("utf-8"))
+        elif cfg.get("contact_api"):
+            import urllib.request
+            with urllib.request.urlopen(cfg["contact_api"] + ("&" if "?" in cfg["contact_api"] else "?") + "action=tips", timeout=25) as resp:
+                raw = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        print(f"  tips: not loaded ({exc.__class__.__name__})")
+        return {}
+    out = defaultdict(list)
+    for t in (raw or {}).get("tips", []):
+        pid, text = str(t.get("place_id", "")).strip(), re.sub(r"\s+", " ", str(t.get("text", ""))).strip()
+        if pid and 20 <= len(text) <= 400 and not re.search(r"https?://|www\.|@", text) and not re.search(r"[\u2013\u2014]", text):
+            out[pid].append({"name": re.sub(r"[^\w .'-]", "", str(t.get("name", "")))[:30].strip() or "A diner",
+                             "text": text, "date": str(t.get("date", ""))[:10]})
+    print(f"  tips: {sum(len(v) for v in out.values())} approved tips for {len(out)} restaurants")
+    return out
+
+
 def index_points(r):
     """How much unique, useful content a restaurant page has. Pages below the configured minimum are kept for
     visitors but marked noindex and left out of the sitemap, so Google only sees pages worth indexing."""
@@ -880,6 +905,7 @@ def index_points(r):
     p += 1 if (r.get("phone") or r.get("website")) else 0
     p += 1 if (r.get("reviews") or 0) >= 10 else 0
     p += 1 if (r.get("cuisine_short") or r.get("cuisine_type")) else 0
+    p += 2 if r.get("tips") else 0
     return p
 
 
@@ -930,8 +956,8 @@ def render_restaurant(site, r, report):
         ld["openingHoursSpecification"] = spec
     if r.get("menu_url"):
         ld["hasMenu"] = r["menu_url"]
-    if r["rating"] and r["reviews"]:
-        ld["aggregateRating"] = {"@type": "AggregateRating", "ratingValue": r["rating"], "reviewCount": r["reviews"], "bestRating": 5}
+    # No aggregateRating or review markup on purpose: Google's review snippet rules do not allow ratings collected
+    # from another website (Google Maps), and the rating is still shown to visitors as plain, attributed text.
     if r["price"] and re.fullmatch(r"[₹$€£]{1,4}", r["price"]):
         ld["priceRange"] = r["price"]
     if r["website"]:
@@ -941,7 +967,7 @@ def render_restaurant(site, r, report):
     if not keep:
         report.setdefault("thin_restaurants", []).append(r["path"])
     site.write(r["path"], "restaurant.html", indexable=keep, lastmod=r["scraped_at"][:10], title=title,
-               description=desc, schema=schema, crumbs=crumbs, r=r, area=area, city=city, state=state,
+               description=desc, schema=schema, crumbs=crumbs, r=r, area=area, city=city, state=state, page_url=page_url,
                related_area=related_area, same_cuisine=same_cuisine, og_type="place", body_class="has-mbar",
                og_image=absolute(site, thumb(r["photos"][0], 1200, 630)) if r["photos"] else "")
 
@@ -1176,10 +1202,13 @@ def main():
               "pages_without_content": [], "short_content": [], "thin_areas": [], "thin_restaurants": [], "long_titles": [],
               "unmatched_content": []}
 
+    tips = load_tips(cfg)
     df = data_sources.read_listings(args.db)
     if args.limit:
         df = df.head(args.limit)
     restaurants = load_restaurants(df, report, cfg.get("ignore_names", []))
+    for r in restaurants:
+        r["tips"] = tips.get(r["place_id"], [])[:5]
     rc = ROOT / "review_cache" / "reviews.json"          # filled by review_sync.py (reviews.yml workflow)
     if rc.exists():
         try:

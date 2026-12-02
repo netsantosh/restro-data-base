@@ -13,6 +13,7 @@ function doPost(e) {
   try {
     var p = (e && e.parameter) || {};
     if (p.website) return reply_('ok');                          // honeypot filled in: bot, pretend success
+    if (p.kind === 'tip') return saveTip_(p);
     var name = clean_(p.name, 80), email = clean_(p.email, 120), topic = clean_(p.topic, 80);
     var page = clean_(p.page, 300), message = clean_(p.message, 3000);
     if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || message.length < 10) return reply_('invalid');
@@ -30,7 +31,64 @@ function doPost(e) {
   }
 }
 
-function doGet() { return reply_('contact form is running'); }
+/* ---- diner tips: saved as Pending in a sheet; only rows you set to Approved are ever published ---- */
+function tipsSheet_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('TIPS_SHEET_ID'), ss;
+  if (id) { ss = SpreadsheetApp.openById(id); }
+  else {
+    ss = SpreadsheetApp.create('Restroze diner tips');
+    props.setProperty('TIPS_SHEET_ID', ss.getId());
+    var first = ss.getSheets()[0];
+    first.setName('Tips');
+    first.getRange(1, 1, 1, 7).setValues([['time', 'place_id', 'page', 'name', 'email (private)', 'tip', 'status']]).setFontWeight('bold');
+    first.setFrozenRows(1);
+    first.getRange('G2:G2000').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Pending', 'Approved', 'Rejected'], true).build());
+  }
+  return ss.getSheetByName('Tips') || ss.getSheets()[0];
+}
+
+function saveTip_(p) {
+  var name = clean_(p.name, 30), email = clean_(p.email, 120), tip = clean_(p.message, 400);
+  var pid = clean_(p.place_id, 120), page = clean_(p.page, 300);
+  if (!name || !pid || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || tip.length < 20) return reply_('invalid');
+  if (/https?:\/\/|www\.|@/i.test(tip)) return reply_('invalid');          // no links or addresses in tips
+  if (limited_(email)) return reply_('limited');
+  var sh = tipsSheet_();
+  sh.appendRow([new Date(), pid, page, name, email, tip, 'Pending']);
+  var to = PropertiesService.getScriptProperties().getProperty('TO_EMAIL');
+  if (to) {
+    MailApp.sendEmail({ to: to, subject: '[Restroze] New diner tip to approve',
+                        body: 'A tip is waiting for approval.\n\nPage: ' + page + '\n\n' + tip + '\n\nOpen the sheet and set status to Approved or Rejected:\n' +
+                              tipsSheetUrl_() + '\n', name: 'Restroze tips' });
+  }
+  return reply_('ok');
+}
+
+function tipsSheetUrl_() {
+  var id = PropertiesService.getScriptProperties().getProperty('TIPS_SHEET_ID');
+  return id ? 'https://docs.google.com/spreadsheets/d/' + id : '';
+}
+
+/** Approved tips only, with no email addresses. The website build reads this at ?action=tips. */
+function approvedTips_() {
+  var id = PropertiesService.getScriptProperties().getProperty('TIPS_SHEET_ID');
+  if (!id) return { tips: [] };
+  var rows = tipsSheet_().getDataRange().getValues(), out = [];
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][6]).trim() !== 'Approved') continue;
+    var d = rows[i][0] instanceof Date ? Utilities.formatDate(rows[i][0], 'UTC', 'yyyy-MM-dd') : '';
+    out.push({ place_id: String(rows[i][1]), name: String(rows[i][3]), text: String(rows[i][5]), date: d });
+  }
+  return { tips: out };
+}
+
+function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'tips') {
+    return ContentService.createTextOutput(JSON.stringify(approvedTips_())).setMimeType(ContentService.MimeType.JSON);
+  }
+  return reply_('contact form is running');
+}
 
 function clean_(v, max) {
   return String(v || '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max);

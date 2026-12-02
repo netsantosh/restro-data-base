@@ -150,28 +150,29 @@
     tr.addEventListener("keydown", function (e) { if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1); });
   });
 
-  /* ---------- contact form (posts to the Apps Script web app; the email address is never on the site) ---------- */
-  (function () {
-    var f = document.getElementById("contact-form"), st = document.getElementById("form-status");
-    if (!f) return;
+  /* ---------- contact and tip forms (post to the Apps Script web app; the email address is never on the site) ---------- */
+  Array.prototype.forEach.call(document.querySelectorAll("form.cform[data-api]"), function (f) {
+    var st = f.querySelector(".form-status"), btn = f.querySelector("button[type=submit]");
+    if (!st || !btn) return;
+    var label = btn.textContent, isTip = f.querySelector("[name=kind][value=tip]");
     function say(msg, ok) { st.hidden = false; st.textContent = msg; st.className = "form-status " + (ok ? "ok" : "bad"); }
     f.addEventListener("submit", function (e) {
       e.preventDefault();
       var d = new FormData(f);
       if (d.get("website")) return;                                         // honeypot: bots fill this in
       if (!f.checkValidity()) { f.reportValidity(); return; }
+      if (isTip && /https?:\/\/|www\./i.test(String(d.get("message")))) { say("Please leave links out of the tip.", false); return; }
       var api = f.dataset.api || S.contactApi;
-      if (!api) { say("The contact form is not switched on yet. Please try again later.", false); return; }
-      var btn = f.querySelector("button[type=submit]");
+      if (!api) { say("The form is not switched on yet. Please try again later.", false); return; }
       btn.disabled = true; btn.textContent = "Sending...";
       var body = new URLSearchParams();
       d.forEach(function (v, k) { body.append(k, v); });
       fetch(api, { method: "POST", mode: "no-cors", body: body })
-        .then(function () { f.reset(); say("Thank you. Your message has been sent and we will reply by email.", true); })
-        .catch(function () { say("Sorry, the message could not be sent. Please try again in a moment.", false); })
-        .then(function () { btn.disabled = false; btn.textContent = "Send message"; });
+        .then(function () { f.reset(); say(isTip ? "Thank you. Your tip will appear after it has been checked." : "Thank you. Your message has been sent and we will reply by email.", true); })
+        .catch(function () { say("Sorry, that could not be sent. Please try again in a moment.", false); })
+        .then(function () { btn.disabled = false; btn.textContent = label; });
     });
-  })();
+  });
 
   /* ---------- photo gallery lightbox (restaurant pages) ---------- */
   (function () {

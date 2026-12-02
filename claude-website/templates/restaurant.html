@@ -67,7 +67,7 @@
         <dt>Location</dt><dd><a href="{{ u(area.path) }}">{{ r.area }}</a>, <a href="{{ u(city.path) }}">{{ r.city }}</a>, <a href="{{ u(state.path) }}">{{ r.state }}</a></dd>
       </dl>
       {% if r.hours %}
-      <h2 class="h-sub">Opening hours</h2>
+      <h3 class="h-sub">Opening hours</h3>
       <table class="hours"><tbody>
         {% for h in r.hours %}{% set d, _, t = h.partition(':') %}<tr><th scope="row">{{ d }}</th><td>{{ t.strip() }}</td></tr>{% endfor %}
       </tbody></table>
@@ -102,7 +102,40 @@
     <h2>About {{ r.name }}</h2>
     {% for p in r.about %}<p>{{ p }}</p>{% endfor %}
     {{ m.faq(r.faqs) }}
+    <p class="small prov">Details on this page come from the public Google Maps listing{% if r.scraped_at %}, last collected {{ r.scraped_at[:10] }}{% endif %}, and are put together automatically. Diner tips are written by visitors and checked by hand before they appear. <a href="{{ u('about') }}">How Restroze pages are made</a>.</p>
   <!--/vm:article--></section>
+
+  <section class="block tips" id="tips">
+    <h2>Tips from diners</h2>
+    {% if r.tips %}
+    <ul class="tip-list">
+      {% for t in r.tips %}<li><p>{{ t.text }}</p><p class="small">{{ t.name }}{% if t.date %} &middot; {{ t.date }}{% endif %}</p></li>{% endfor %}
+    </ul>
+    {% else %}
+    <p>No tips yet for {{ r.name }}. If you have eaten here, a short tip about a dish, the best time to go or what to expect helps the next visitor decide.</p>
+    {% endif %}
+    <details class="tip-form">
+      <summary>Share a tip about {{ r.name }}</summary>
+      <form class="cform" novalidate data-api="{{ site.contact_api }}">
+        <input type="hidden" name="kind" value="tip">
+        <input type="hidden" name="place_id" value="{{ r.place_id }}">
+        <input type="hidden" name="page" value="{{ page_url }}">
+        <label>Your first name (shown with the tip)
+          <input name="name" type="text" required maxlength="30" autocomplete="given-name">
+        </label>
+        <label>Your email (never shown, only used if we need to check the tip)
+          <input name="email" type="email" required maxlength="120" autocomplete="email">
+        </label>
+        <label>Your tip (20 to 400 characters, no links)
+          <textarea name="message" rows="4" required minlength="20" maxlength="400"></textarea>
+        </label>
+        <p class="hp" aria-hidden="true"><label>Leave this empty <input name="website" type="text" tabindex="-1" autocomplete="off"></label></p>
+        <button class="btn" type="submit">Send tip</button>
+        <p class="small">Tips are read by a person before they are published. See the <a href="{{ u('privacy-policy') }}">Privacy Policy</a>.</p>
+        <p class="form-status" role="status" hidden></p>
+      </form>
+    </details>
+  </section>
 
   {% if related_area %}
   <section class="block">

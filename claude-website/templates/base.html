@@ -39,7 +39,7 @@
         <div class="menu-panel">
           {% for c in nav_countries %}
           <div class="menu-col">
-            <h4><a href="{{ c.href }}">{{ c.name }}</a></h4>
+            <p class="menu-h"><a href="{{ c.href }}">{{ c.name }}</a></p>
             <ul>{% for ct in c.cities %}<li><a href="{{ ct.href }}">{{ ct.name }}</a></li>{% endfor %}</ul>
           </div>
           {% endfor %}
@@ -68,15 +68,15 @@
       <p class="foot-text">{{ site.site_name }} is a worldwide restaurant guide organised by country, city and neighbourhood. Compare Google Maps ratings, see photos, and get addresses, phone numbers and directions.</p>
     </div>
     <div>
-      <h4>Countries</h4>
+      <p class="foot-h">Countries</p>
       <ul>{% for c in footer_countries %}<li><a href="{{ c.href }}">{{ c.name }}</a></li>{% endfor %}</ul>
     </div>
     <div>
-      <h4>Popular cities</h4>
+      <p class="foot-h">Popular cities</p>
       <ul>{% for c in footer_cities %}<li><a href="{{ c.href }}">{{ c.name }}</a></li>{% endfor %}</ul>
     </div>
     <div>
-      <h4>Guide</h4>
+      <p class="foot-h">Guide</p>
       <ul>
         <li><a href="{{ u('about') }}">About</a></li>
         <li><a href="{{ u('contact') }}">Contact</a></li>
