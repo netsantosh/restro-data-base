@@ -100,7 +100,7 @@
 
   <section class="article rest-about"><!--vm:article-->
     <h2>About {{ r.name }}</h2>
-    {% for p in r.about %}<p>{{ p }}</p>{% endfor %}
+    {% for p in about_html %}<p>{{ p }}</p>{% endfor %}
     {{ m.faq(r.faqs) }}
     <p class="small prov">Details on this page come from the public Google Maps listing{% if r.scraped_at %}, last collected {{ r.scraped_at[:10] }}{% endif %}, and are put together automatically. Diner tips are written by visitors and checked by hand before they appear. <a href="{{ u('about') }}">How Restroze pages are made</a>.</p>
   <!--/vm:article--></section>

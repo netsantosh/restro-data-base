@@ -33,7 +33,7 @@
 {% macro prose(sections) %}
 {% for sec in sections %}
 <h2>{{ sec.h2 }}</h2>
-{% for p in sec.body|paragraphs %}<p>{{ p }}</p>{% endfor %}
+{% for p in (sec.paras or sec.body|paragraphs) %}<p>{{ p }}</p>{% endfor %}
 {% endfor %}
 {% endmacro %}
 
