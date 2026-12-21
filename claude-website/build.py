@@ -621,6 +621,52 @@ def place_story(site, node):
 
 
 
+_NO_LINK = {"central", "north", "south", "east", "west", "old city", "city", "market", "station", "road", "town", "new town", "sector"}
+
+
+def link_targets(site, node):
+    """Name -> URL for pages worth linking from the written text of `node`: places below it (two levels), its
+    siblings and its parents. Names that belong to more than one page, or that are generic words, are left out."""
+    seen = defaultdict(set)
+
+    def add(n):
+        if n is not node and len(n.name) >= 4 and n.name.lower() not in _NO_LINK:
+            seen[n.name].add(n.path)
+    for ch in node.children.values():
+        add(ch)
+        for g in ch.children.values():
+            add(g)
+    if node.parent is not None:
+        for sib in node.parent.children.values():
+            add(sib)
+        p = node.parent
+        while p is not None and p.path:
+            add(p)
+            p = p.parent
+    return {k: next(iter(v)) for k, v in seen.items() if len(v) == 1}
+
+
+def autolink(site, text, targets, used, limit=8):
+    """Escape a paragraph and link the first mention of each known place name (whole words only)."""
+    out = _html.escape(text, quote=False)
+    for name in sorted(targets, key=len, reverse=True):
+        if len(used) >= limit:
+            break
+        if name in used:
+            continue
+        esc = _html.escape(name, quote=False)
+        m = re.search(r"(?<![\w>/-])" + re.escape(esc) + r"(?![\w<-])", out)
+        if not m:
+            continue
+        # never inside an existing tag or link text
+        before = out[:m.start()]
+        if before.rfind("<a ") > before.rfind("</a>") or before.rfind("<") > before.rfind(">"):
+            continue
+        out = out[:m.start()] + f'<a href="{site.u(targets[name])}">{esc}</a>' + out[m.end():]
+        used.add(name)
+    return Markup(out)
+
+
 def render_place(site, node, content, report):
     c = content.get(node.path)
     kind = node.kind
@@ -639,6 +685,7 @@ def render_place(site, node, content, report):
                                              f"Best Restaurants in {name} | {sname}", f"Restaurants in {name} | {sname}",
                                              f"Restaurants in {name}"], 60)
     desc = (c and c["meta_description"]) or generic_desc(node)
+    targets, used = link_targets(site, node), set()
     # layout: short generic paragraph under the H1, long location text at the bottom
     paras = paragraphs(c["intro"]) if c else []
     if c and c["short_intro"]:
@@ -647,6 +694,7 @@ def render_place(site, node, content, report):
         top_intro, bottom_intro = paras[0], paras[1:]
     else:
         top_intro, bottom_intro = generic_intro(node), []
+    bottom_intro = [autolink(site, p, targets, used) for p in bottom_intro]
     crumbs = crumbs_for(site, node)
     story = place_story(site, node)
     schema = [finalize_breadcrumb_schema(breadcrumb_schema(site, crumbs), site.canonical(node.path))]
@@ -667,7 +715,7 @@ def render_place(site, node, content, report):
         if page == 1:
             site.write(node.path, "place.html", indexable=bool(c), lastmod=node.lastmod, title=title, description=desc,
                        schema=schema, crumbs=crumbs, node=node, h1=h1, top_intro=top_intro, bottom_intro=bottom_intro,
-                       sections=(c and c["sections"]) or [], faqs=(c and c["faqs"]) or [], tiles=tiles,
+                       sections=[dict(sec, paras=[autolink(site, p, targets, used) for p in paragraphs(sec["body"])]) for sec in ((c and c["sections"]) or [])], faqs=(c and c["faqs"]) or [], tiles=tiles,
                        tiles_heading=heading, secondary=secondary, listing=chunk, pager=pager, first_page=True, story=story,
                        top_heading=f"Top rated restaurants in {name}", og_type="website")
         else:
@@ -818,6 +866,93 @@ def nearest(r, pool, k=6):
             if x is not r and x["lat"] is not None and x["lon"] is not None]
     cand.sort(key=lambda t: t[0])
     return [x for d, x in cand[:k] if d <= 15]
+
+
+def _mins(t):
+    h, m = t.split(":")
+    return int(h) * 60 + int(m)
+
+
+def hours_facts(hours):
+    """Plain-language facts from the real opening hours: open daily or not, early opening, late closing, 24 hours."""
+    spec = hours_spec(hours or [])
+    if not spec:
+        return []
+    days = {x["dayOfWeek"] for x in spec}
+    out = []
+    if all(x["opens"] == "00:00" and x["closes"] == "23:59" for x in spec) and len(days) == 7:
+        return ["It is listed as open 24 hours, every day."]
+    closed = [d for d in DAYS if d not in days]
+    if len(days) >= 5:
+        out.append("It is listed as open every day of the week." if not closed else
+                   f"It is listed as closed on {_join(closed)}, so plan around that." if len(closed) <= 2 else
+                   f"It is open on {_join([d for d in DAYS if d in days])} only.")
+    ends = [(_mins(x["closes"]) + (1440 if _mins(x["closes"]) < 360 else 0)) for x in spec if x["closes"] != "23:59"]
+    starts = [_mins(x["opens"]) for x in spec if x["opens"] != "00:00"]
+    if ends and max(ends) >= 23 * 60 + 30:
+        out.append("Kitchen and doors stay open late, which suits a dinner after work or a late snack." if max(ends) >= 1440 else
+                   "It stays open until late evening, so a later dinner works here.")
+    if starts and min(starts) <= 8 * 60:
+        out.append("It opens early in the morning, so breakfast or a first coffee is possible.")
+    return out
+
+
+def restaurant_story(site, r, area, city, state):
+    """The About paragraphs of a restaurant page, with links to the area, city and state guides and to nearby areas.
+    Everything comes from this listing and from how it compares with its own area; nothing is a shared sentence."""
+    N = _html.escape(r["name"])
+    A, C, S = _a(site, area), _a(site, city), _a(site, state)
+    kind = (r["cuisine_short"] + " restaurant") if r["cuisine_short"] else "restaurant"
+    kind = lab(r["cuisine_short"]) + " restaurant" if r["cuisine_short"] and r["cuisine_short"].lower() in COMMON_NOUNS else kind
+    art = "an" if kind[0].lower() in "aeiou" else "a"
+    where = ""
+    ctr = getattr(city, "center", None)
+    if ctr and r["lat"] is not None and r["lon"] is not None:
+        d = km_between(*ctr, r["lat"], r["lon"])
+        where = (" close to the middle of the city" if d < 1.5 else f", roughly {d:.0f} km {_compass(ctr, (r['lat'], r['lon']))} of the city centre")
+    p1 = pick(r["path"] + "#a", [
+        f"{N} is {art} {_html.escape(kind)} in {A}, {C}{where}.",
+        f"You will find {N}, {art} {_html.escape(kind)}, in {A}, part of {C} in {S}{where}.",
+        f"In {A} in {C}{where}, {N} is {art} {_html.escape(kind)} that diners can find on Google Maps.",
+    ])
+    peers = sorted(x["rating"] for x in area.restaurants if x.get("rating"))
+    if r["rating"] and r["reviews"]:
+        vol = ("a large number of" if r["reviews"] >= 1000 else "a good number of" if r["reviews"] >= 200 else "some" if r["reviews"] >= 30 else "only a few")
+        p1 += f" Google Maps shows a rating of {r['rating']} out of 5 from {r['reviews']:,} reviews, which is {vol} opinions to go on."
+    if r["rating"] and len(peers) >= 6:
+        below = sum(1 for x in peers if x < r["rating"]) / len(peers)
+        p1 += " " + _html.escape(
+            f"Compared with other listed places in {area.name}, that puts it among the best rated." if below >= .9 else
+            f"Compared with other listed places in {area.name}, it is rated higher than most." if below >= .65 else
+            f"Compared with other listed places in {area.name}, its rating sits near the middle." if below >= .35 else
+            f"Compared with other listed places in {area.name}, its rating is a little under what most of them get.")
+    go = []
+    if r["price"]:
+        word = {1: "inexpensive", 2: "moderately priced", 3: "on the pricier side", 4: "a splurge"}.get(len(r["price"]), "moderately priced")
+        go.append(f"Its price level is shown as {r['price']}, which makes it {word} for the area.")
+    go += hours_facts(r.get("hours"))
+    ct = re.sub(r"\s*restaurant$", "", r["cuisine_type"] or "", flags=re.I).strip().lower()
+    if ct and ct != (r["cuisine_short"] or "").lower():
+        go.append(f"Google files it under {r['cuisine_type']}.")
+    th = review_themes(r.get("review_list"))
+    if th:
+        go.append("In the reviews shown below, diners most often talk about " + (", ".join(th[:-1]) + " and " + th[-1] if len(th) > 1 else th[0]) + ".")
+    paras = [Markup(p1)]
+    if go:
+        paras.append(Markup(_html.escape(" ".join(go))))
+    near = []
+    if getattr(area, "center", None):
+        near = sorted((a for a in city.children.values() if a is not area and getattr(a, "center", None)),
+                      key=lambda a: km_between(*area.center, *a.center))[:3]
+    cs = [lab(c) for c, _ in area.cuisines[:3] if c]
+    tail = f"{A} is one of the neighbourhoods in {C}"
+    if cs:
+        tail += f", and the food around here leans towards {_join(cs)}"
+    tail += "."
+    if near:
+        tail += f" If you are exploring the area, {_join([_a(site, a) for a in near])} are the closest neighbourhoods to compare."
+    paras.append(Markup(tail))
+    return paras
 
 
 def restaurant_copy(r):
@@ -980,11 +1115,12 @@ def render_restaurant(site, r, report):
     if r["website"]:
         ld["sameAs"] = [r["website"]]
     schema.append(ld)
+    about_html = restaurant_story(site, r, area, city, state)
     keep = r["place_id"] in site.index_ids
     if not keep:
         report.setdefault("thin_restaurants", []).append(r["path"])
     site.write(r["path"], "restaurant.html", indexable=keep, lastmod=r["scraped_at"][:10], title=title,
-               description=desc, schema=schema, crumbs=crumbs, r=r, area=area, city=city, state=state, page_url=page_url,
+               description=desc, schema=schema, crumbs=crumbs, r=r, area=area, city=city, state=state, page_url=page_url, about_html=about_html,
                related_area=related_area, same_cuisine=same_cuisine, og_type="place", body_class="has-mbar",
                og_image=absolute(site, thumb(r["photos"][0], 1200, 630)) if r["photos"] else "")
 
@@ -1224,6 +1360,9 @@ def main():
     if args.limit:
         df = df.head(args.limit)
     restaurants = load_restaurants(df, report, cfg.get("ignore_names", []))
+    for r in restaurants:                      # house style: no en or em dashes anywhere on the site
+        for key in ("name", "address"):
+            r[key] = re.sub(r"\s*[\u2013\u2014]\s*", " - ", r[key] or "")
     for r in restaurants:
         r["tips"] = tips.get(r["place_id"], [])[:5]
     rc = ROOT / "review_cache" / "reviews.json"          # filled by review_sync.py (reviews.yml workflow)
