@@ -909,6 +909,23 @@ def index_points(r):
     return p
 
 
+def choose_indexable(restaurants, cfg):
+    """Pick the restaurant pages Google is invited to index: enough unique content, then the strongest few per city,
+    then a global cap. Everything else stays open for visitors but is noindex and out of the sitemap. Raise the caps in
+    config.json as Search Console shows more pages being indexed."""
+    ranked = sorted(restaurants, key=lambda r: (-index_points(r), -(r.get("reviews") or 0), -(r.get("rating") or 0), r["place_id"]))
+    floor, per_city, cap = cfg.get("min_index_points", 6), cfg.get("index_per_city", 10), cfg.get("max_indexed_restaurants", 1500)
+    used, chosen = Counter(), []
+    for r in ranked:
+        if index_points(r) < floor or used[(r["country"], r["state"], r["city"])] >= per_city:
+            continue
+        used[(r["country"], r["state"], r["city"])] += 1
+        chosen.append(r["place_id"])
+        if len(chosen) >= cap:
+            break
+    return set(chosen)
+
+
 def render_restaurant(site, r, report):
     area = r["area_node"]
     city, state = area.parent, area.parent.parent
@@ -963,7 +980,7 @@ def render_restaurant(site, r, report):
     if r["website"]:
         ld["sameAs"] = [r["website"]]
     schema.append(ld)
-    keep = index_points(r) >= site.cfg.get("min_index_points", 6)
+    keep = r["place_id"] in site.index_ids
     if not keep:
         report.setdefault("thin_restaurants", []).append(r["path"])
     site.write(r["path"], "restaurant.html", indexable=keep, lastmod=r["scraped_at"][:10], title=title,
@@ -1297,6 +1314,8 @@ def main():
     (out / ".nojekyll").write_text("", encoding="utf-8")
 
     site = Site(cfg, out)
+    site.index_ids = choose_indexable(restaurants, cfg)
+    print(f"  indexable restaurant pages: {len(site.index_ids)} of {len(restaurants)}")
     countries = sorted(root.children.values(), key=lambda n: -n.count)
     site.env.globals["nav_countries"] = [{
         "name": c.name, "href": site.u(c.path),
